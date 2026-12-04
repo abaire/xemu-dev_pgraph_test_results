@@ -31,3 +31,13 @@ You can then add a link to that results page to your xemu PR.
 [This generate_xemu_dev_pgraph_test_results_branch.sh script](https://github.com/abaire/xemu-util-scripts/blob/5c676ac2f1cfd7cb9420cb815919f8875fda067c/generate_xemu_dev_pgraph_test_results_branch.sh) automates some of this work and may be cloned or extended to support different workspace layouts.
 
 During active development, it may be useful to filter the set of tests being run to those expected to change. See `./user_scripts/run.sh --help` for details.
+
+### Choosing the xemu baseline
+
+By default, the build workflow automatically picks the [xemu results](https://github.com/abaire/xemu-nxdk_pgraph_tests_results) archive closest to (but not newer than) the xemu version of your results. It prefers a matching platform/renderer, then the newest version, where a pre-release build such as `xemu-0.8.139-33-g04ff7fb4a7-...` beats `xemu-0.8.139-27-g...` and the bare `0.8.139` release.
+
+If your xemu work is based on a specific version, you can pin the baseline instead. Paste either the version id or the results site URL for that version:
+
+- **Locally generated results**: create `results/xemu_baseline.txt` in your results branch with one line, e.g. `xemu-0.8.139-33-g04ff7fb4a7-04ff7fb4a750496e311498550bfb8ce5f54b7534` or `https://xemu-project.github.io/xemu-nxdk_pgraph_tests_results/#xemu-0.8.139-33-g04ff7fb4a7-04ff7fb4a750496e311498550bfb8ce5f54b7534`. Lines starting with `#` are ignored.
+- **Run PGraph Tests for xemu PR workflow**: set the `xemu_baseline` input. The value is checked before any tests run and is recorded as `results/xemu_baseline.txt` in the generated results PR.
+- **Fixing an existing branch**: manually run the **Build** workflow on the branch with the `xemu_baseline` input set. This takes precedence over `results/xemu_baseline.txt`.

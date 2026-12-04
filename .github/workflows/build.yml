@@ -9,6 +9,11 @@ on:
         required: false
         default: false
         type: boolean
+      xemu_baseline:
+        description: 'xemu results to diff against (version id or results site URL). Overrides results/xemu_baseline.txt. Blank = use file or automatic. Combine with force_regenerate to redo existing diffs.'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -220,6 +225,8 @@ jobs:
           export PIP_BREAK_SYSTEM_PACKAGES=1
           pip3 install -r .github/scripts/requirements.txt
       - name: Fetch and Match Baseline
+        env:
+          XEMU_BASELINE: ${{ inputs.xemu_baseline }}
         run: python3 .github/scripts/fetch_baseline_artifact.py
       - name: Plan diff tasks
         id: plan
@@ -263,6 +270,8 @@ jobs:
           export PIP_BREAK_SYSTEM_PACKAGES=1
           pip3 install -r .github/scripts/requirements.txt
       - name: Fetch Baseline
+        env:
+          XEMU_BASELINE: ${{ inputs.xemu_baseline }}
         run: python3 .github/scripts/fetch_baseline_artifact.py
       - name: Download plan
         uses: actions/download-artifact@v8
