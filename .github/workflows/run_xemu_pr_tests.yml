@@ -17,6 +17,11 @@ on:
         required: false
         default: ''
         type: string
+      xemu_baseline:
+        description: 'xemu results to diff against: a version id or results site URL (e.g. xemu-0.8.139-33-g04ff7fb4a7-04ff...). Blank = automatic'
+        required: false
+        default: ''
+        type: string
       github_token:
         description: 'Optional GitHub PAT / token for accessing xemu-project/xemu artifacts and creating PRs'
         required: false
@@ -38,6 +43,7 @@ jobs:
       head_sha: ${{ steps.fetch_pr.outputs.head_sha }}
       pr_url: ${{ steps.fetch_pr.outputs.pr_url }}
       default_branch: ${{ steps.fetch_pr.outputs.default_branch }}
+      baseline_version: ${{ steps.resolve_baseline.outputs.baseline_version }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -51,6 +57,14 @@ jobs:
         run: |
           pip install -r .github/scripts/requirements.txt
           pip install git+https://github.com/abaire/xemu-pgraph-ci-tools.git
+
+      - name: Resolve xemu Baseline
+        id: resolve_baseline
+        if: inputs.xemu_baseline != ''
+        env:
+          XEMU_BASELINE: ${{ inputs.xemu_baseline }}
+        run: |
+          python3 .github/scripts/fetch_baseline_artifact.py --resolve-only
 
       - name: Fetch xemu PR Build Artifact
         id: fetch_pr
@@ -259,6 +273,14 @@ jobs:
           mkdir -p results
           cp -rn merged_results/* results/ || cp -r merged_results/* results/
 
+      - name: Record Requested xemu Baseline
+        if: needs.prepare-test-assets.outputs.baseline_version != ''
+        env:
+          BASELINE_VERSION: ${{ needs.prepare-test-assets.outputs.baseline_version }}
+        run: |
+          printf '%s\n' "$BASELINE_VERSION" > results/xemu_baseline.txt
+          echo "Pinned xemu baseline to $BASELINE_VERSION"
+
       - name: Commit to Branch and Create Pull Request
         env:
           GH_TOKEN: ${{ inputs.github_token || secrets.PR_CREATION_TOKEN || secrets.XEMU_ROBOT_TOKEN || secrets.GITHUB_TOKEN }}
@@ -268,6 +290,7 @@ jobs:
           HEAD_SHA: ${{ needs.prepare-test-assets.outputs.head_sha }}
           PR_URL: ${{ needs.prepare-test-assets.outputs.pr_url }}
           PGRAPH_TAG: ${{ inputs.pgraph_tag }}
+          BASELINE_VERSION: ${{ needs.prepare-test-assets.outputs.baseline_version || 'automatic' }}
         run: |
           BRANCH_NAME="${{ inputs.branch_name }}"
           if [ -z "$BRANCH_NAME" ]; then
@@ -296,6 +319,7 @@ jobs:
           - **PR Branch**: \`${HEAD_BRANCH}\`
           - **Commit SHA**: \`${HEAD_SHA}\`
           - **nxdk_pgraph_tests tag**: \`${PGRAPH_TAG}\`
+          - **xemu baseline**: \`${BASELINE_VERSION}\`
           - **BIOS**: Latest Roswell BIOS
           - **Renderers**:
             - OpenGL (Software Mesa llvmpipe via xvfb)
