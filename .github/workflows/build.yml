@@ -4,6 +4,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      target_branch:
+        description: 'Existing results branch to run against (e.g. results/pr-3128-...). Run this workflow from main to use the latest scripts against an older branch. Blank = current branch.'
+        required: false
+        default: ''
+        type: string
       force_regenerate:
         description: 'Force re-compute all diffs for this branch'
         required: false
@@ -16,7 +21,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ inputs.target_branch || github.head_ref || github.run_id }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
 jobs:
@@ -31,6 +36,7 @@ jobs:
       site_xemu_diff_path: ${{ steps.get_output_path.outputs.site_xemu_diffs }}
       site_output_path: ${{ steps.get_output_path.outputs.site_output_path }}
       branch: ${{ steps.get_output_path.outputs.branch }}
+      target_branch: ${{ steps.get_output_path.outputs.target_branch }}
       has_results: ${{ steps.get_output_path.outputs.has_results }}
       force_regenerate: ${{ steps.get_output_path.outputs.force_regenerate }}
     steps:
@@ -40,9 +46,23 @@ jobs:
           fetch-depth: '1'
       - name: Get wiki output path and check for test results
         id: get_output_path
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
         run: |
           set -x
-          branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
+          target_branch="$(printf '%s' "$TARGET_BRANCH" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          target_branch="${target_branch#refs/heads/}"
+          target_branch="${target_branch#origin/}"
+          echo "target_branch=${target_branch}" >> $GITHUB_OUTPUT
+
+          if [ -n "$target_branch" ]; then
+            git fetch --depth 1 origin "refs/heads/${target_branch}"
+            rm -rf results
+            git archive FETCH_HEAD results | tar -x
+            branch="$target_branch"
+          else
+            branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
+          fi
           echo "branch=${branch}" >> $GITHUB_OUTPUT
           echo "force_regenerate=${{ inputs.force_regenerate }}" >> $GITHUB_OUTPUT
           # Replace any path separator characters in the branch name for 
@@ -78,6 +98,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: '1'
+      - name: Overlay results from target branch
+        if: needs.GetOutputPaths.outputs.target_branch != ''
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
+        run: |
+          git fetch --depth 1 origin "refs/heads/${TARGET_BRANCH}"
+          rm -rf results
+          git archive FETCH_HEAD results | tar -x
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -117,6 +145,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: '1'
+      - name: Overlay results from target branch
+        if: needs.GetOutputPaths.outputs.target_branch != ''
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
+        run: |
+          git fetch --depth 1 origin "refs/heads/${TARGET_BRANCH}"
+          rm -rf results
+          git archive FETCH_HEAD results | tar -x
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -216,6 +252,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: '1'
+      - name: Overlay results from target branch
+        if: needs.GetOutputPaths.outputs.target_branch != ''
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
+        run: |
+          git fetch --depth 1 origin "refs/heads/${TARGET_BRANCH}"
+          rm -rf results
+          git archive FETCH_HEAD results | tar -x
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -260,6 +304,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: '1'
+      - name: Overlay results from target branch
+        if: needs.GetOutputPaths.outputs.target_branch != ''
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
+        run: |
+          git fetch --depth 1 origin "refs/heads/${TARGET_BRANCH}"
+          rm -rf results
+          git archive FETCH_HEAD results | tar -x
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -364,6 +416,14 @@ jobs:
     steps:
       - name: Clone tree
         uses: actions/checkout@v7
+      - name: Overlay results from target branch
+        if: needs.GetOutputPaths.outputs.target_branch != ''
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
+        run: |
+          git fetch --depth 1 origin "refs/heads/${TARGET_BRANCH}"
+          rm -rf results
+          git archive FETCH_HEAD results | tar -x
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -400,6 +460,8 @@ jobs:
             --verbose
           ls site
       - name: Switch to pages-branch to restore existing content
+        env:
+          TARGET_BRANCH: ${{ needs.GetOutputPaths.outputs.target_branch }}
         run: |
           set -x
           git fetch
@@ -411,6 +473,9 @@ jobs:
           rm -rf "${{ needs.GetOutputPaths.outputs.site_output_path }}"
           rm -f site/*.* 
           ls site/
+          if [ -n "$TARGET_BRANCH" ]; then
+            rm -rf results
+          fi
           git switch -f pages-branch || (git checkout main && git checkout -b pages-branch)
           ls site/
           # Delete again in case this branch was already present in the pages-branch
